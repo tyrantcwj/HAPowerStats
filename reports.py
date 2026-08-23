@@ -16,6 +16,11 @@ import io
 from collections import Counter
 from datetime import datetime
 
+from openpyxl import Workbook
+from openpyxl.chart import BarChart, LineChart, Reference
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
 # 相邻采样间隔超过这个秒数就不积分，避免程序停机期间被算成一直在耗电
 MAX_GAP_SECONDS = 300
 
@@ -364,3 +369,141 @@ def build_csv(report_type: str, records: list, interval: int = 0, price: float =
     if report_type == "daily":
         return build_buckets(records, "day", price)
     return build_detail(records, interval)
+
+
+# =============================================================================
+# Excel（含图表）
+# =============================================================================
+
+def _daily_chart_rows(records: list) -> tuple[list, list]:
+    """按天汇总各插座用电量，供 Excel 图表使用。"""
+    energy_at = _integrate(records)
+    by_day = {}
+    device_names = {}
+
+    for record in records:
+        moment = _parse_time(record.get("timestamp"))
+        if not moment:
+            continue
+        day = moment.strftime("%Y-%m-%d")
+        key = record.get("device_key") or "unknown"
+        device_names[key] = record.get("device_name") or key
+        by_day.setdefault(day, {}).setdefault(key, 0.0)
+        by_day[day][key] += energy_at.get((key, record.get("timestamp")), 0.0)
+
+    keys = sorted(device_names, key=lambda key: device_names[key])
+    headers = ["日期", "全屋合计(kWh)"] + [device_names[key] for key in keys]
+    rows = []
+    for day in sorted(by_day):
+        values = [round(by_day[day].get(key, 0.0), 4) for key in keys]
+        rows.append([day, round(sum(values), 4)] + values)
+    return headers, rows
+
+
+def _format_report_sheet(sheet, header_row: int):
+    """统一 Excel 报表表格样式。"""
+    header_fill = PatternFill("solid", fgColor="1F4E78")
+    for cell in sheet[header_row]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    sheet.freeze_panes = "A%d" % (header_row + 1)
+    sheet.auto_filter.ref = "A%d:%s%d" % (
+        header_row,
+        get_column_letter(max(1, sheet.max_column)),
+        max(header_row, sheet.max_row),
+    )
+    for column in range(1, sheet.max_column + 1):
+        longest = 0
+        for row in range(1, min(sheet.max_row, 500) + 1):
+            value = sheet.cell(row, column).value
+            longest = max(longest, len(str(value or "")))
+        sheet.column_dimensions[get_column_letter(column)].width = min(max(longest + 2, 12), 34)
+
+
+def build_xlsx(report_type: str, records: list, interval: int = 0, price: float = 0.0,
+               thresholds: dict = None, standby_w: float = DEFAULT_STANDBY_W,
+               min_minutes: float = DEFAULT_MIN_MINUTES,
+               merge_minutes: float = DEFAULT_MERGE_MINUTES) -> bytes:
+    """生成可直接打印的 xlsx：原始报表 + 每日柱状图和设备折线图。"""
+    csv_body = build_csv(
+        report_type,
+        records,
+        interval=interval,
+        price=price,
+        thresholds=thresholds,
+        standby_w=standby_w,
+        min_minutes=min_minutes,
+        merge_minutes=merge_minutes,
+    )
+
+    workbook = Workbook()
+    report_sheet = workbook.active
+    report_sheet.title = REPORT_LABELS[report_type][:31]
+    report_sheet.append(["家庭用电监控 · %s" % REPORT_LABELS[report_type]])
+    report_sheet["A1"].font = Font(bold=True, size=15, color="1F1F1F")
+    report_sheet.append([])
+
+    csv_rows = list(csv.reader(io.StringIO(csv_body)))
+    for row in csv_rows:
+        report_sheet.append(row)
+    if csv_rows:
+        _format_report_sheet(report_sheet, 3)
+
+    chart_sheet = workbook.create_sheet("图表")
+    chart_sheet.append(["每日用电量分析"])
+    chart_sheet["A1"].font = Font(bold=True, size=15, color="1F1F1F")
+    chart_sheet.append([])
+    headers, rows = _daily_chart_rows(records)
+    chart_sheet.append(headers)
+    for row in rows:
+        chart_sheet.append(row)
+    _format_report_sheet(chart_sheet, 3)
+    chart_sheet.column_dimensions["A"].width = 14
+    for column in range(2, chart_sheet.max_column + 1):
+        chart_sheet.column_dimensions[get_column_letter(column)].width = 18
+
+    if rows:
+        categories = Reference(chart_sheet, min_col=1, min_row=4, max_row=3 + len(rows))
+
+        bar_chart = BarChart()
+        bar_chart.type = "col"
+        bar_chart.style = 10
+        bar_chart.title = "每日总用电量"
+        bar_chart.y_axis.title = "用电量 (kWh)"
+        bar_chart.x_axis.title = "日期"
+        bar_chart.height = 8
+        bar_chart.width = 16
+        bar_chart.add_data(
+            Reference(chart_sheet, min_col=2, max_col=2, min_row=3, max_row=3 + len(rows)),
+            titles_from_data=True,
+        )
+        bar_chart.set_categories(categories)
+        chart_sheet.add_chart(bar_chart, "H3")
+
+        line_chart = LineChart()
+        line_chart.style = 13
+        line_chart.title = "各插座每日用电趋势"
+        line_chart.y_axis.title = "用电量 (kWh)"
+        line_chart.x_axis.title = "日期"
+        line_chart.height = 8
+        line_chart.width = 16
+        line_chart.add_data(
+            Reference(
+                chart_sheet,
+                min_col=2,
+                max_col=max(2, chart_sheet.max_column),
+                min_row=3,
+                max_row=3 + len(rows),
+            ),
+            titles_from_data=True,
+        )
+        line_chart.set_categories(categories)
+        chart_sheet.add_chart(line_chart, "H20")
+    else:
+        chart_sheet["A5"] = "该时间段没有可用于生成图表的采样数据。"
+
+    output = io.BytesIO()
+    workbook.save(output)
+    return output.getvalue()

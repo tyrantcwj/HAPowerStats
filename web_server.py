@@ -10,7 +10,7 @@ import os
 import socket
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from flask import Flask, Response, jsonify, render_template, request
@@ -52,6 +52,15 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 _discovery_cache = {"time": 0.0, "devices": [], "states": []}
 _discovery_lock = threading.Lock()
 DISCOVERY_TTL = 20
+
+# 趋势图范围与聚合粒度。较长周期按时间桶平均，避免返回几十万采样点。
+TREND_PERIODS = {
+    "live": {"label": "最近 10 分钟", "hours": 1 / 6, "bucket_seconds": 10, "max_points": 60},
+    "6h": {"label": "最近 6 小时", "hours": 6, "bucket_seconds": 60, "max_points": 360},
+    "24h": {"label": "最近 24 小时", "hours": 24, "bucket_seconds": 300, "max_points": 288},
+    "7d": {"label": "最近 7 天", "hours": 24 * 7, "bucket_seconds": 3600, "max_points": 168},
+    "30d": {"label": "最近 30 天", "hours": 24 * 30, "bucket_seconds": 21600, "max_points": 120},
+}
 
 _weather_service = weather_module.WeatherService(load_weather_config)
 
@@ -138,6 +147,62 @@ def get_realtime_data():
     return jsonify(_realtime_payload())
 
 
+@app.route("/api/trend")
+def get_trend_data():
+    """返回按时间桶压缩后的功率趋势，供 6 小时至 30 天图表使用。"""
+    period = (request.args.get("period") or "live").strip().lower()
+    spec = TREND_PERIODS.get(period)
+    if not spec:
+        return jsonify({"error": "不支持的趋势周期"}), 400
+
+    now = datetime.now()
+    cutoff = now - timedelta(hours=spec["hours"])
+    records = read_range_records(cutoff.date(), now.date())
+    buckets = {}
+    device_names = {}
+
+    for record in records:
+        try:
+            moment = datetime.strptime(str(record.get("timestamp"))[:19], "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError):
+            continue
+        if moment < cutoff:
+            continue
+
+        key = record.get("device_key") or "unknown"
+        device_names[key] = record.get("device_name") or key
+        bucket = int(time.mktime(moment.timetuple()) // spec["bucket_seconds"]) * spec["bucket_seconds"]
+        entry = buckets.setdefault(bucket, {}).setdefault(key, {"sum": 0.0, "count": 0})
+        entry["sum"] += float(record.get("power_w") or 0.0)
+        entry["count"] += 1
+
+    points = []
+    for bucket in sorted(buckets):
+        devices = {}
+        total = 0.0
+        for key, entry in buckets[bucket].items():
+            power = entry["sum"] / entry["count"] if entry["count"] else 0.0
+            devices[key] = round(power, 2)
+            total += power
+        points.append({
+            "timestamp": datetime.fromtimestamp(bucket).isoformat(),
+            "power_w": round(total, 2),
+            "values": {"__total__": round(total, 2), **devices},
+        })
+
+    if len(points) > spec["max_points"]:
+        stride = len(points) / spec["max_points"]
+        points = [points[int(index * stride)] for index in range(spec["max_points"])]
+
+    return jsonify({
+        "period": period,
+        "label": spec["label"],
+        "bucket_seconds": spec["bucket_seconds"],
+        "device_names": device_names,
+        "points": points,
+    })
+
+
 # =============================================================================
 # 历史数据
 # =============================================================================
@@ -209,11 +274,14 @@ def get_available_dates():
 
 
 @app.route("/api/export")
-def export_csv():
-    """导出报表：使用时段 / 分时 / 每日 / 明细，按日期区间，中文表头 + BOM。"""
+def export_report():
+    """导出 CSV 或含图表的 xlsx 报表。"""
     report_type = (request.args.get("type") or "sessions").strip()
     if report_type not in reports.REPORT_TYPES:
         return jsonify({"error": "未知的报表类型"}), 400
+    export_format = (request.args.get("format") or "csv").strip().lower()
+    if export_format not in ("csv", "xlsx"):
+        return jsonify({"error": "导出格式仅支持 csv 或 xlsx"}), 400
 
     device_key = (request.args.get("device") or "").strip()
     if device_key in ("all", "__all__"):
@@ -260,17 +328,6 @@ def export_csv():
             d["key"]: d.get("standby_w", reports.DEFAULT_STANDBY_W) for d in load_devices()
         }
 
-    body = reports.build_csv(
-        report_type,
-        records,
-        interval=interval,
-        price=price,
-        thresholds=thresholds,
-        standby_w=standby_w,
-        min_minutes=min_minutes,
-        merge_minutes=merge_minutes,
-    )
-
     device_name = ""
     if device_key:
         device_name = next((d["name"] for d in load_devices() if d["key"] == device_key), device_key)
@@ -278,14 +335,39 @@ def export_csv():
     scope = start_date.strftime("%Y-%m-%d")
     if end_date != start_date:
         scope += "_至_" + end_date.strftime("%Y-%m-%d")
-    filename = "%s_%s%s.csv" % (
+    filename_base = "%s_%s%s" % (
         reports.REPORT_LABELS[report_type], scope, ("_" + device_name) if device_name else "")
-
-    # 带 BOM，否则 Excel 打开中文是乱码
-    payload = ("\ufeff" + body).encode("utf-8")
+    if export_format == "xlsx":
+        payload = reports.build_xlsx(
+            report_type,
+            records,
+            interval=interval,
+            price=price,
+            thresholds=thresholds,
+            standby_w=standby_w,
+            min_minutes=min_minutes,
+            merge_minutes=merge_minutes,
+        )
+        filename = filename_base + ".xlsx"
+        mimetype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        body = reports.build_csv(
+            report_type,
+            records,
+            interval=interval,
+            price=price,
+            thresholds=thresholds,
+            standby_w=standby_w,
+            min_minutes=min_minutes,
+            merge_minutes=merge_minutes,
+        )
+        # 带 BOM，否则 Excel 打开中文是乱码
+        payload = ("\ufeff" + body).encode("utf-8")
+        filename = filename_base + ".csv"
+        mimetype = "text/csv; charset=utf-8"
     return Response(
         payload,
-        mimetype="text/csv; charset=utf-8",
+        mimetype=mimetype,
         headers={
             "Content-Disposition": "attachment; filename=export.csv; filename*=UTF-8''" + quote(filename),
             "Content-Length": str(len(payload)),

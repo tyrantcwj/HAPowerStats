@@ -11,6 +11,8 @@
 - **小米插座打包数据解码**：自动拆解米家 MIoT 把多项数据挤在一个大整数里的寄存器，
   让功率/电压/今日/本月电量和米家 App 对得上
 - **多插座支持**：每个插座独立统计，另有全屋合计；实时曲线一线一插座
+- **可调功率趋势周期**：最近 10 分钟、6 小时、24 小时、7 天、30 天；长周期自动聚合，加载更快
+- **黑白主题**：页面导航一键切换，图表同步变为黑白配色并记住选择
 - 今日 / 本月用电自动统计，每日 0 点、每月 1 号自动重置
 - 有电量实体的直接用 HA 累计值（自动处理实体归零），没有的按功率积分推算
 - 插座开关控制（直接调用 HA 服务，不依赖 MQTT）
@@ -18,7 +20,7 @@
 - **天气随数据一起记录**：每条采样都带当时的气温和天气，方便分析用电与天气的关系
 - **使用时段报表**：自动识别电器每次「启动→停止」，一次一行，附时长、用电量和当时的气温天气
 - 历史查询、按插座筛选
-- 报表按时间段导出（含「最近 7 天」一键按钮），中文表头 + BOM，Excel 打开不乱码
+- **Excel 报表导出**：按时间段导出数据表，自动附「每日总用电」柱状图与「各插座每日用电」折线图；仍可选 CSV
 - 可选：MQTT 自动发现把统计结果回写成 HA 实体；MySQL 长期存储
 - 累计电能持久化，程序重启不清零
 
@@ -30,6 +32,28 @@
 git clone https://github.com/tyrantcwj/HAPowerStats.git
 cd HAPowerStats
 docker compose up -d --build
+```
+
+### 源码更新（无需下载新镜像）
+
+只要是按上面的 `git clone` 方式部署，以后在仓库目录执行下面的脚本即可。脚本只允许快进更新，不会覆盖本地改动；随后会使用刚拉下来的源码重新构建并重启容器，`config/` 与 `electricity_data/` 中的配置和历史记录不受影响。
+
+Windows PowerShell：
+
+```powershell
+.\scripts\update-source.ps1
+```
+
+Linux / macOS：
+
+```bash
+sh scripts/update-source.sh
+```
+
+若只想拉取代码、暂时不重建容器，可在 Windows 使用：
+
+```powershell
+.\scripts\update-source.ps1 -NoBuild
 ```
 
 也可以直接使用已发布镜像：
@@ -145,7 +169,7 @@ python home_electricity_monitor.py
 
 ### 导出报表
 
-历史数据页底部的「📥 导出报表」，**按时间段导出**，右上角有「最近 7 天 / 最近 30 天 / 今天」快捷按钮：
+历史数据页底部的「📥 导出报表」，**按时间段导出**，右上角有「最近 7 天 / 最近 30 天 / 今天」快捷按钮。默认格式是 Excel：第一页为所选报表数据，第二页会自动生成每日总用电柱状图和各插座每日用电折线图；也可切换成 CSV。
 
 | 报表 | 内容 |
 |------|------|
@@ -155,7 +179,7 @@ python home_electricity_monitor.py
 | 用电明细 | 原始采样点，可按每分钟 / 5 分钟 / 15 分钟抽样，含电压、电流、气温、天气 |
 
 都可以只导某一个插座；页面上填了电价的话会多一列「电费(元)」。
-文件名是中文的（如 `使用时段_2026-08-13_至_2026-08-19.csv`），带 BOM，Excel 双击打开不乱码。
+文件名是中文的（如 `使用时段_2026-08-13_至_2026-08-19.xlsx`）。CSV 文件带 BOM，Excel 双击打开不乱码。
 
 #### 使用时段是怎么判定的
 
@@ -228,12 +252,13 @@ python home_electricity_monitor.py
 | 接口 | 说明 |
 |------|------|
 | `GET /api/realtime` | 合计 + 每个插座的实时数据 |
+| `GET /api/trend?period=live` | 可选周期的功率趋势，`period` 可为 `live` / `6h` / `24h` / `7d` / `30d` |
 | `GET /api/ha/discover` | 扫描 HA 中的可用插座设备 |
 | `POST /api/devices/import` | 按 key 批量导入插座 |
 | `GET /api/devices` / `POST /api/devices` | 读取 / 保存插座配置 |
 | `DELETE /api/devices/<key>` | 移除插座 |
 | `GET /api/history?date=&device=` | 历史查询，`device` 为空表示全部合计 |
-| `GET /api/export?type=&start=&end=&device=&interval=&price=&standby=` | 导出报表，`type` 为 `sessions`/`daily`/`hourly`/`detail` |
+| `GET /api/export?type=&format=xlsx&start=&end=&device=&interval=&price=&standby=` | 导出报表；页面默认选择 `xlsx`（含图表），API 省略 `format` 时兼容旧版并返回 `csv` |
 | `GET /api/weather` | 当前天气 + 可选的 HA 天气实体列表 |
 | `POST /api/switch` | 开关插座（`device_key` + `action=on/off`） |
 

@@ -100,6 +100,11 @@
         .panel-subtitle { font-size: 0.85em; color: #777; margin-top: 4px; }
 
         .chart-container { position: relative; height: 320px; }
+        .chart-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #888; font-size: 0.85em; }
+        .chart-controls select {
+            min-width: 130px; padding: 7px 10px; border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 8px; background: rgba(0,0,0,0.3); color: #fff;
+        }
 
         /* 插座卡片 */
         .device-grid {
@@ -301,6 +306,39 @@
 
         .no-data { text-align: center; padding: 36px; color: #888; }
 
+        /* 黑白主题：保留信息层级，不使用彩色装饰 */
+        body.theme-mono { background: #f3f3f3; color: #111; }
+        body.theme-mono header, body.theme-mono footer { border-color: #aaa; color: #444; }
+        body.theme-mono header h1 { background: none; color: #111; -webkit-text-fill-color: #111; }
+        body.theme-mono .panel, body.theme-mono .card, body.theme-mono .device-card {
+            background: #fff; border-color: #222; box-shadow: none;
+        }
+        body.theme-mono .navbar, body.theme-mono .switch-group, body.theme-mono .metric,
+        body.theme-mono .scan-item, body.theme-mono .stats-row { background: #e8e8e8; border-color: #aaa; }
+        body.theme-mono .panel-title, body.theme-mono .device-name, body.theme-mono .card-value,
+        body.theme-mono .metric-value, body.theme-mono .stat-value { color: #111; }
+        body.theme-mono .card.power .card-value, body.theme-mono .card.total .card-value,
+        body.theme-mono .card.today .card-value, body.theme-mono .card.month .card-value,
+        body.theme-mono .card.weather .card-value { color: #111; }
+        body.theme-mono .panel-subtitle, body.theme-mono .device-meta, body.theme-mono .metric-label,
+        body.theme-mono .form-label, body.theme-mono .form-row label, body.theme-mono .form-hint,
+        body.theme-mono .stat-label, body.theme-mono .nav-btn, body.theme-mono .data-table td { color: #444; }
+        body.theme-mono .device-power { color: #111; }
+        body.theme-mono .form-input, body.theme-mono .form-row input, body.theme-mono .form-row select,
+        body.theme-mono .chart-controls select { background: #fff; color: #111; border-color: #666; }
+        body.theme-mono .btn-primary, body.theme-mono .btn-success, body.theme-mono .nav-btn.active {
+            background: #111; color: #fff; box-shadow: none;
+        }
+        body.theme-mono .btn-ghost { background: #ddd; color: #111; }
+        body.theme-mono .btn-danger { background: #ddd; color: #111; border-color: #666; }
+        body.theme-mono .data-table th { background: #ddd; color: #111; }
+        body.theme-mono .data-table th, body.theme-mono .data-table td { border-color: #aaa; }
+        body.theme-mono .chip, body.theme-mono .chip.gray, body.theme-mono .chip.green { background: #eee; color: #111; border-color: #777; }
+        body.theme-mono .status-dot.online { background: #111; }
+        body.theme-mono .status-dot.offline { background: #777; }
+        body.theme-mono .connection-status.success, body.theme-mono .connection-status.error,
+        body.theme-mono .connection-status.testing { background: #e8e8e8; color: #111; border-color: #777; }
+
         @media (max-width: 768px) {
             .cards { grid-template-columns: 1fr; }
             .device-grid { grid-template-columns: 1fr; }
@@ -329,6 +367,7 @@
             <button class="nav-btn active" onclick="showPage('monitor', this)">📊 实时监控</button>
             <button class="nav-btn" onclick="showPage('history', this)">📜 历史数据</button>
             <button class="nav-btn" onclick="showPage('settings', this)">⚙️ 系统设置</button>
+            <button class="nav-btn" id="themeToggle" onclick="toggleTheme()">⬛ 黑白主题</button>
         </div>
 
         <!-- ================= 实时监控 ================= -->
@@ -368,7 +407,18 @@
                         <div class="panel-title">📈 实时功率趋势</div>
                         <div class="panel-subtitle">合计曲线 + 每个插座单独曲线</div>
                     </div>
-                    <span style="color:#888;font-size:0.85em;">最近 60 个采样点</span>
+                    <div class="chart-controls">
+                        <span id="trendDescription">最近 10 分钟 · 60 个采样点</span>
+                        <label>显示周期
+                            <select id="trendPeriod" onchange="onTrendPeriodChange()">
+                                <option value="live">最近 10 分钟</option>
+                                <option value="6h">最近 6 小时</option>
+                                <option value="24h">最近 24 小时</option>
+                                <option value="7d">最近 7 天</option>
+                                <option value="30d">最近 30 天</option>
+                            </select>
+                        </label>
+                    </div>
                 </div>
                 <div class="chart-container"><canvas id="powerChart"></canvas></div>
             </div>
@@ -398,8 +448,8 @@
                 </div>
                 <div class="switch-group">
                     <span>电价 (元/kWh)</span>
-                    <input type="number" id="electricityPrice" value="0.56" step="0.01"
-                           style="width:110px;padding:6px 10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.2);border-radius:6px;color:#fff;"
+                    <input type="number" id="electricityPrice" class="form-input" value="0.56" step="0.01"
+                           style="width:110px;padding:6px 10px;"
                            onchange="onPriceChange()">
                 </div>
             </div>
@@ -435,7 +485,7 @@
                 <div class="panel-header">
                     <div>
                         <div class="panel-title">📥 导出报表</div>
-                        <div class="panel-subtitle">按时间段导出，中文表头 + BOM，Excel 打开不乱码；电量按功率积分计算</div>
+                        <div class="panel-subtitle">Excel 默认含每日总用电柱状图和各插座用电折线图；电量按功率积分计算</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button class="btn btn-primary btn-sm" onclick="setExportRange(7)">最近 7 天</button>
@@ -451,6 +501,13 @@
                             <option value="daily">每日统计（每天一行）</option>
                             <option value="hourly">分时统计（每小时一段）</option>
                             <option value="detail">用电明细（原始采样）</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">导出格式</label>
+                        <select id="exportFormat" class="form-input">
+                            <option value="xlsx" selected>Excel（含自动图表）</option>
+                            <option value="csv">CSV 数据表</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -474,7 +531,7 @@
                             <option value="900">每 15 分钟一条</option>
                         </select>
                     </div>
-                    <button class="btn btn-success" onclick="exportReport()">📥 导出 CSV</button>
+                    <button class="btn btn-success" onclick="exportReport()">📥 导出报表</button>
                 </div>
                 <div class="controls-row" id="sessionParams">
                     <div class="form-group">
@@ -657,8 +714,9 @@
         // =====================================================================
         // 全局状态
         // =====================================================================
-        const MAX_POINTS = 60;
+        const LIVE_MAX_POINTS = 60;
         const SERIES_COLORS = ['#ffaa00', '#00d4ff', '#00ff88', '#ff6699', '#b98cff', '#ffd166', '#4dd4c4', '#ff8b5e'];
+        const MONO_SERIES_COLORS = ['#111111', '#444444', '#666666', '#888888', '#aaaaaa', '#333333', '#777777', '#999999'];
         const ROLE_LABELS = {
             power: '功率', energy: '电量', voltage: '电压', current: '电流',
             power_factor: '功率因数', frequency: '频率', apparent_power: '视在功率', switch: '开关',
@@ -671,6 +729,10 @@
         let latestPayload = null;
         let scanDevices_cache = [];
         let deviceConfigs = [];
+        let activeTrendPeriod = 'live';
+        let trendLoading = false;
+        let chartKeys = [];
+        let chartNames = {};
 
         const socket = io();
 
@@ -680,9 +742,13 @@
             setExportRange(7);
             const savedPrice = localStorage.getItem('electricityPrice');
             if (savedPrice) document.getElementById('electricityPrice').value = savedPrice;
+            applyTheme(localStorage.getItem('theme') || 'color', false);
+            activeTrendPeriod = localStorage.getItem('trendPeriod') || 'live';
+            document.getElementById('trendPeriod').value = activeTrendPeriod;
 
             initChart();
             loadRealtimeData();
+            loadTrend();
             loadHaConfig();
             loadDevices();
             loadMqttConfig();
@@ -690,6 +756,9 @@
             loadWeather();
 
             setInterval(loadRealtimeData, 10000);
+            setInterval(() => {
+                if (activeTrendPeriod !== 'live') loadTrend();
+            }, 60000);
         });
 
         socket.on('connect', () => setConnState(true, '已连接'));
@@ -875,10 +944,103 @@
             });
         }
 
+        function getChartTheme() {
+            const mono = document.body.classList.contains('theme-mono');
+            return {
+                text: mono ? '#111' : '#aaa',
+                muted: mono ? '#444' : '#888',
+                grid: mono ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.05)',
+                colors: mono ? MONO_SERIES_COLORS : SERIES_COLORS,
+                total: mono ? '#000000' : '#ffffff'
+            };
+        }
+
+        function refreshPowerChart(keys, names, deviceCount) {
+            if (!powerChart) return;
+            chartKeys = keys;
+            chartNames = names;
+            const theme = getChartTheme();
+            powerChart.data.labels = timeLabels;
+            powerChart.data.datasets = keys.map((key, index) => ({
+                label: names[key] || key,
+                data: seriesData[key] || [],
+                borderColor: key === '__total__' ? theme.total : theme.colors[index % theme.colors.length],
+                backgroundColor: 'transparent',
+                borderWidth: key === '__total__' ? 2.5 : 1.8,
+                borderDash: key === '__total__' && deviceCount > 1 ? [6, 3] : [],
+                tension: 0.35,
+                pointRadius: 0,
+                spanGaps: true
+            }));
+            powerChart.options.plugins.legend.labels.color = theme.text;
+            powerChart.options.scales.x.ticks.color = theme.muted;
+            powerChart.options.scales.y.ticks.color = theme.muted;
+            powerChart.options.scales.x.grid.color = theme.grid;
+            powerChart.options.scales.y.grid.color = theme.grid;
+            powerChart.update('none');
+        }
+
+        function applyChartTheme() {
+            if (chartKeys.length) refreshPowerChart(chartKeys, chartNames, Math.max(0, chartKeys.length - 1));
+        }
+
+        function formatTrendTime(timestamp, bucketSeconds) {
+            const date = new Date(timestamp);
+            if (bucketSeconds >= 3600) {
+                return (date.getMonth() + 1) + '/' + date.getDate() + ' ' +
+                    String(date.getHours()).padStart(2, '0') + ':00';
+            }
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function loadTrend() {
+            if (trendLoading) return;
+            const requestedPeriod = activeTrendPeriod;
+            trendLoading = true;
+            fetch('/api/trend?period=' + encodeURIComponent(requestedPeriod))
+                .then(r => r.json().then(data => ({ ok: r.ok, data: data })))
+                .then(result => {
+                    if (!result.ok || result.data.error) throw new Error(result.data.error || '趋势数据读取失败');
+                    if (result.data.period !== activeTrendPeriod) return;
+                    renderTrend(result.data);
+                })
+                .catch(() => {
+                    if (requestedPeriod !== 'live') {
+                        document.getElementById('trendDescription').textContent = '历史趋势读取失败，请稍后重试';
+                    }
+                })
+                .finally(() => { trendLoading = false; });
+        }
+
+        function renderTrend(data) {
+            const deviceKeys = Object.keys(data.device_names || {});
+            const keys = ['__total__'].concat(deviceKeys);
+            const names = Object.assign({ __total__: '合计' }, data.device_names || {});
+            timeLabels = (data.points || []).map(point => formatTrendTime(point.timestamp, data.bucket_seconds));
+            seriesData = {};
+            keys.forEach(key => {
+                seriesData[key] = (data.points || []).map(point => {
+                    const value = point.values && point.values[key];
+                    return value === null || value === undefined ? null : Number(value);
+                });
+            });
+            refreshPowerChart(keys, names, deviceKeys.length);
+            document.getElementById('trendDescription').textContent =
+                (data.label || '趋势') + ' · ' + timeLabels.length + ' 个聚合点';
+        }
+
+        function onTrendPeriodChange() {
+            activeTrendPeriod = document.getElementById('trendPeriod').value;
+            localStorage.setItem('trendPeriod', activeTrendPeriod);
+            document.getElementById('trendDescription').textContent = '正在读取趋势数据...';
+            loadTrend();
+        }
+
         function pushChartPoint(data) {
+            if (activeTrendPeriod !== 'live') return;
             const label = new Date().toLocaleTimeString();
             timeLabels.push(label);
-            if (timeLabels.length > MAX_POINTS) timeLabels.shift();
+            if (timeLabels.length > LIVE_MAX_POINTS) timeLabels.shift();
 
             const keys = ['__total__'].concat(data.devices.map(d => d.key));
             const values = { __total__: Number(data.power_w) || 0 };
@@ -887,7 +1049,7 @@
             keys.forEach(key => {
                 if (!seriesData[key]) seriesData[key] = new Array(timeLabels.length - 1).fill(null);
                 seriesData[key].push(values[key]);
-                if (seriesData[key].length > MAX_POINTS) seriesData[key].shift();
+                if (seriesData[key].length > LIVE_MAX_POINTS) seriesData[key].shift();
             });
             Object.keys(seriesData).forEach(key => {
                 if (keys.indexOf(key) === -1) delete seriesData[key];
@@ -896,19 +1058,20 @@
             const names = { __total__: '合计' };
             data.devices.forEach(d => { names[d.key] = d.name; });
 
-            powerChart.data.labels = timeLabels;
-            powerChart.data.datasets = keys.map((key, index) => ({
-                label: names[key],
-                data: seriesData[key],
-                borderColor: key === '__total__' ? '#ffffff' : SERIES_COLORS[index % SERIES_COLORS.length],
-                backgroundColor: 'transparent',
-                borderWidth: key === '__total__' ? 2.5 : 1.8,
-                borderDash: key === '__total__' && data.devices.length > 1 ? [6, 3] : [],
-                tension: 0.35,
-                pointRadius: 0,
-                spanGaps: true
-            }));
-            powerChart.update('none');
+            refreshPowerChart(keys, names, data.devices.length);
+        }
+
+        function applyTheme(theme, persist) {
+            const mono = theme === 'mono';
+            document.body.classList.toggle('theme-mono', mono);
+            const toggle = document.getElementById('themeToggle');
+            if (toggle) toggle.textContent = mono ? '🌈 彩色主题' : '⬛ 黑白主题';
+            if (persist !== false) localStorage.setItem('theme', mono ? 'mono' : 'color');
+            applyChartTheme();
+        }
+
+        function toggleTheme() {
+            applyTheme(document.body.classList.contains('theme-mono') ? 'color' : 'mono');
         }
 
         // =====================================================================
@@ -1031,6 +1194,7 @@
 
             const params = new URLSearchParams({
                 type: type,
+                format: document.getElementById('exportFormat').value,
                 start: start,
                 end: end,
                 device: document.getElementById('exportDevice').value,
@@ -1053,7 +1217,8 @@
                     }
                     const disposition = response.headers.get('Content-Disposition') || '';
                     const match = disposition.match(/filename\*=UTF-8''([^;]+)/);
-                    const name = match ? decodeURIComponent(match[1]) : 'export.csv';
+                    const fallback = document.getElementById('exportFormat').value === 'xlsx' ? 'export.xlsx' : 'export.csv';
+                    const name = match ? decodeURIComponent(match[1]) : fallback;
                     return response.blob().then(blob => ({ blob: blob, name: name }));
                 })
                 .then(result => {
