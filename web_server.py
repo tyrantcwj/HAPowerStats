@@ -8,6 +8,7 @@
 import json
 import os
 import socket
+import subprocess
 import threading
 import time
 from datetime import datetime, timedelta
@@ -53,6 +54,10 @@ _discovery_cache = {"time": 0.0, "devices": [], "states": []}
 _discovery_lock = threading.Lock()
 DISCOVERY_TTL = 20
 
+SOURCE_ROOT = os.path.dirname(os.path.abspath(__file__))
+_source_update_lock = threading.Lock()
+_source_update_process = None
+
 # 趋势图范围与聚合粒度。较长周期按时间桶平均，避免返回几十万采样点。
 TREND_PERIODS = {
     "live": {"label": "最近 10 分钟", "hours": 1 / 6, "bucket_seconds": 10, "max_points": 60},
@@ -68,6 +73,101 @@ _weather_service = weather_module.WeatherService(load_weather_config)
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+# =============================================================================
+# 源码更新
+# =============================================================================
+
+def _source_git(args: list, timeout: int = 8):
+    """在源码部署目录执行 Git 命令；镜像模式没有 .git 时返回 None。"""
+    git_dir = os.path.join(SOURCE_ROOT, ".git")
+    if not os.path.exists(git_dir):
+        return None, "当前是 Docker 镜像模式，容器内没有 Git 源码目录"
+    try:
+        result = subprocess.run(
+            ["git"] + args,
+            cwd=SOURCE_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, "Git 不可用或执行超时: %s" % exc
+    if result.returncode != 0:
+        return None, (result.stderr or result.stdout or "Git 执行失败").strip()
+    return result.stdout.strip(), ""
+
+
+def _source_status():
+    branch, error = _source_git(["branch", "--show-current"])
+    if error:
+        return {
+            "available": False,
+            "update_supported": False,
+            "message": error,
+            "update_command": "scripts/update-source.ps1 或 scripts/update-source.sh",
+        }
+
+    commit, _ = _source_git(["rev-parse", "--short", "HEAD"])
+    remote, _ = _source_git(["remote", "get-url", "origin"])
+    changes, _ = _source_git(["status", "--porcelain"])
+    return {
+        "available": True,
+        "update_supported": True,
+        "branch": branch or "--",
+        "commit": commit or "--",
+        "remote": remote or "--",
+        "dirty": bool(changes),
+        "message": "源码部署模式，可执行更新" if not changes else "检测到本地改动，已禁止自动更新",
+        "update_command": "scripts/update-source.ps1 或 scripts/update-source.sh",
+    }
+
+
+@app.route("/api/system/source", methods=["GET"])
+def get_source_status():
+    return jsonify(_source_status())
+
+
+@app.route("/api/system/source/update", methods=["POST"])
+def update_source():
+    """异步执行源码拉取和 Docker Compose 重建。"""
+    global _source_update_process
+    status = _source_status()
+    if not status.get("update_supported"):
+        return jsonify({
+            "error": status.get("message"),
+            "hint": "请在宿主机的 Git 仓库目录执行 scripts/update-source.ps1 或 scripts/update-source.sh",
+        }), 400
+    if status.get("dirty"):
+        return jsonify({"error": "当前仓库有未提交改动，请先提交或处理后再更新"}), 409
+
+    with _source_update_lock:
+        if _source_update_process is not None and _source_update_process.poll() is None:
+            return jsonify({"error": "源码更新正在进行中，请稍候"}), 409
+
+        script = os.path.join(SOURCE_ROOT, "scripts", "update-source.ps1" if os.name == "nt" else "update-source.sh")
+        if not os.path.exists(script):
+            return jsonify({"error": "未找到源码更新脚本"}), 500
+        command = (
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]
+            if os.name == "nt" else ["sh", script]
+        )
+        try:
+            _source_update_process = subprocess.Popen(
+                command,
+                cwd=SOURCE_ROOT,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            return jsonify({"error": "无法启动源码更新: %s" % exc}), 500
+
+    return jsonify({"success": True, "message": "源码更新已启动，拉取完成后会自动重建容器"}), 202
 
 
 # =============================================================================

@@ -306,38 +306,29 @@
 
         .no-data { text-align: center; padding: 36px; color: #888; }
 
-        /* 黑白主题：保留信息层级，不使用彩色装饰 */
-        body.theme-mono { background: #f3f3f3; color: #111; }
-        body.theme-mono header, body.theme-mono footer { border-color: #aaa; color: #444; }
-        body.theme-mono header h1 { background: none; color: #111; -webkit-text-fill-color: #111; }
-        body.theme-mono .panel, body.theme-mono .card, body.theme-mono .device-card {
-            background: #fff; border-color: #222; box-shadow: none;
+        /* 日间主题：默认夜间主题，日间主题切换到明亮背景 */
+        body.theme-day { background: #f4f7fb; color: #1f2937; }
+        body.theme-day header, body.theme-day footer { border-color: #d5dbe3; color: #52606d; }
+        body.theme-day header h1 { background: linear-gradient(90deg, #087ea4, #16845b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        body.theme-day .status-bar { color: #52606d; }
+        body.theme-day .panel, body.theme-day .card, body.theme-day .device-card {
+            background: #fff; border-color: #d5dbe3; box-shadow: 0 4px 18px rgba(40,55,70,0.08);
         }
-        body.theme-mono .navbar, body.theme-mono .switch-group, body.theme-mono .metric,
-        body.theme-mono .scan-item, body.theme-mono .stats-row { background: #e8e8e8; border-color: #aaa; }
-        body.theme-mono .panel-title, body.theme-mono .device-name, body.theme-mono .card-value,
-        body.theme-mono .metric-value, body.theme-mono .stat-value { color: #111; }
-        body.theme-mono .card.power .card-value, body.theme-mono .card.total .card-value,
-        body.theme-mono .card.today .card-value, body.theme-mono .card.month .card-value,
-        body.theme-mono .card.weather .card-value { color: #111; }
-        body.theme-mono .panel-subtitle, body.theme-mono .device-meta, body.theme-mono .metric-label,
-        body.theme-mono .form-label, body.theme-mono .form-row label, body.theme-mono .form-hint,
-        body.theme-mono .stat-label, body.theme-mono .nav-btn, body.theme-mono .data-table td { color: #444; }
-        body.theme-mono .device-power { color: #111; }
-        body.theme-mono .form-input, body.theme-mono .form-row input, body.theme-mono .form-row select,
-        body.theme-mono .chart-controls select { background: #fff; color: #111; border-color: #666; }
-        body.theme-mono .btn-primary, body.theme-mono .btn-success, body.theme-mono .nav-btn.active {
-            background: #111; color: #fff; box-shadow: none;
-        }
-        body.theme-mono .btn-ghost { background: #ddd; color: #111; }
-        body.theme-mono .btn-danger { background: #ddd; color: #111; border-color: #666; }
-        body.theme-mono .data-table th { background: #ddd; color: #111; }
-        body.theme-mono .data-table th, body.theme-mono .data-table td { border-color: #aaa; }
-        body.theme-mono .chip, body.theme-mono .chip.gray, body.theme-mono .chip.green { background: #eee; color: #111; border-color: #777; }
-        body.theme-mono .status-dot.online { background: #111; }
-        body.theme-mono .status-dot.offline { background: #777; }
-        body.theme-mono .connection-status.success, body.theme-mono .connection-status.error,
-        body.theme-mono .connection-status.testing { background: #e8e8e8; color: #111; border-color: #777; }
+        body.theme-day .navbar, body.theme-day .switch-group, body.theme-day .metric,
+        body.theme-day .scan-item, body.theme-day .stats-row { background: #eef2f6; border-color: #d5dbe3; }
+        body.theme-day .panel-title, body.theme-day .device-name { color: #17212b; }
+        body.theme-day .panel-subtitle, body.theme-day .device-meta, body.theme-day .metric-label,
+        body.theme-day .form-label, body.theme-day .form-row label, body.theme-day .form-hint,
+        body.theme-day .stat-label, body.theme-day .nav-btn, body.theme-day .data-table td { color: #52606d; }
+        body.theme-day .form-input, body.theme-day .form-row input, body.theme-day .form-row select,
+        body.theme-day .chart-controls select { background: #fff; color: #17212b; border-color: #aeb8c4; }
+        body.theme-day .btn-ghost { background: #e7edf3; color: #17212b; }
+        body.theme-day .data-table th { background: #e7edf3; color: #087ea4; }
+        body.theme-day .data-table th, body.theme-day .data-table td { border-color: #d5dbe3; }
+        body.theme-day .status-dot.online { background: #16a36a; }
+        body.theme-day .status-dot.offline { background: #d94b4b; }
+        body.theme-day .connection-status.success, body.theme-day .connection-status.error,
+        body.theme-day .connection-status.testing { background: #eef2f6; border-color: #aeb8c4; }
 
         @media (max-width: 768px) {
             .cards { grid-template-columns: 1fr; }
@@ -367,7 +358,7 @@
             <button class="nav-btn active" onclick="showPage('monitor', this)">📊 实时监控</button>
             <button class="nav-btn" onclick="showPage('history', this)">📜 历史数据</button>
             <button class="nav-btn" onclick="showPage('settings', this)">⚙️ 系统设置</button>
-            <button class="nav-btn" id="themeToggle" onclick="toggleTheme()">⬛ 黑白主题</button>
+            <button class="nav-btn" id="themeToggle" onclick="toggleTheme()">☀️ 日间主题</button>
         </div>
 
         <!-- ================= 实时监控 ================= -->
@@ -560,6 +551,28 @@
             <div class="panel">
                 <div class="panel-header">
                     <div>
+                        <div class="panel-title">🔄 源码更新</div>
+                        <div class="panel-subtitle">从 GitHub 拉取最新源码，并使用当前源码重建容器，不下载预构建业务镜像</div>
+                    </div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button class="btn btn-ghost btn-sm" onclick="checkSourceUpdate()">🔍 检查状态</button>
+                        <button class="btn btn-primary btn-sm" id="sourceUpdateBtn" onclick="startSourceUpdate()">⬇️ 更新源码并重建</button>
+                    </div>
+                </div>
+                <div class="stats-row" style="margin-top:0;">
+                    <div class="stat-item"><div class="stat-value" id="sourceBranch">--</div><div class="stat-label">当前分支</div></div>
+                    <div class="stat-item"><div class="stat-value" id="sourceCommit">--</div><div class="stat-label">当前提交</div></div>
+                    <div class="stat-item"><div class="stat-value" id="sourceDirty">--</div><div class="stat-label">本地改动</div></div>
+                </div>
+                <div id="sourceUpdateResult" class="connection-status" style="display:none;"></div>
+                <div class="form-hint" style="margin-top:12px;">
+                    Docker 镜像模式下请在宿主机仓库目录运行 scripts/update-source.ps1（Windows）或 scripts/update-source.sh（Linux）。源码运行模式可直接使用此按钮。
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
                         <div class="panel-title">🏠 Home Assistant 连接</div>
                         <div class="panel-subtitle">只需要地址和令牌，设备在下面勾选</div>
                     </div>
@@ -716,7 +729,7 @@
         // =====================================================================
         const LIVE_MAX_POINTS = 60;
         const SERIES_COLORS = ['#ffaa00', '#00d4ff', '#00ff88', '#ff6699', '#b98cff', '#ffd166', '#4dd4c4', '#ff8b5e'];
-        const MONO_SERIES_COLORS = ['#111111', '#444444', '#666666', '#888888', '#aaaaaa', '#333333', '#777777', '#999999'];
+        const DAY_SERIES_COLORS = ['#c27b00', '#087ea4', '#16845b', '#c43d72', '#7554a6', '#a06b00', '#168b84', '#bd5a30'];
         const ROLE_LABELS = {
             power: '功率', energy: '电量', voltage: '电压', current: '电流',
             power_factor: '功率因数', frequency: '频率', apparent_power: '视在功率', switch: '开关',
@@ -742,7 +755,8 @@
             setExportRange(7);
             const savedPrice = localStorage.getItem('electricityPrice');
             if (savedPrice) document.getElementById('electricityPrice').value = savedPrice;
-            applyTheme(localStorage.getItem('theme') || 'color', false);
+            const savedTheme = localStorage.getItem('theme');
+            applyTheme(savedTheme === 'mono' ? 'day' : (savedTheme || 'night'), false);
             activeTrendPeriod = localStorage.getItem('trendPeriod') || 'live';
             document.getElementById('trendPeriod').value = activeTrendPeriod;
 
@@ -754,6 +768,7 @@
             loadMqttConfig();
             loadMysqlConfig();
             loadWeather();
+            checkSourceUpdate();
 
             setInterval(loadRealtimeData, 10000);
             setInterval(() => {
@@ -945,13 +960,13 @@
         }
 
         function getChartTheme() {
-            const mono = document.body.classList.contains('theme-mono');
+            const day = document.body.classList.contains('theme-day');
             return {
-                text: mono ? '#111' : '#aaa',
-                muted: mono ? '#444' : '#888',
-                grid: mono ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.05)',
-                colors: mono ? MONO_SERIES_COLORS : SERIES_COLORS,
-                total: mono ? '#000000' : '#ffffff'
+                text: day ? '#344054' : '#aaa',
+                muted: day ? '#667085' : '#888',
+                grid: day ? 'rgba(30,45,60,0.14)' : 'rgba(255,255,255,0.05)',
+                colors: day ? DAY_SERIES_COLORS : SERIES_COLORS,
+                total: day ? '#182230' : '#ffffff'
             };
         }
 
@@ -1062,16 +1077,53 @@
         }
 
         function applyTheme(theme, persist) {
-            const mono = theme === 'mono';
-            document.body.classList.toggle('theme-mono', mono);
+            const day = theme === 'day';
+            document.body.classList.toggle('theme-day', day);
             const toggle = document.getElementById('themeToggle');
-            if (toggle) toggle.textContent = mono ? '🌈 彩色主题' : '⬛ 黑白主题';
-            if (persist !== false) localStorage.setItem('theme', mono ? 'mono' : 'color');
+            if (toggle) toggle.textContent = day ? '🌙 夜间主题' : '☀️ 日间主题';
+            if (persist !== false) localStorage.setItem('theme', day ? 'day' : 'night');
             applyChartTheme();
         }
 
         function toggleTheme() {
-            applyTheme(document.body.classList.contains('theme-mono') ? 'color' : 'mono');
+            applyTheme(document.body.classList.contains('theme-day') ? 'night' : 'day');
+        }
+
+        function renderSourceStatus(data) {
+            document.getElementById('sourceBranch').textContent = data.branch || '--';
+            document.getElementById('sourceCommit').textContent = data.commit || '--';
+            document.getElementById('sourceDirty').textContent = data.available
+                ? (data.dirty ? '有改动' : '干净') : '镜像模式';
+            const button = document.getElementById('sourceUpdateBtn');
+            button.disabled = !data.update_supported || Boolean(data.dirty);
+            if (data.remote) button.title = data.remote;
+        }
+
+        function checkSourceUpdate() {
+            fetch('/api/system/source')
+                .then(r => r.json().then(data => ({ ok: r.ok, data: data })))
+                .then(result => {
+                    renderSourceStatus(result.data);
+                    showStatus('sourceUpdateResult', result.ok ? 'success' : 'error', result.data.message || '状态读取失败');
+                })
+                .catch(() => showStatus('sourceUpdateResult', 'error', '源码状态读取失败'));
+        }
+
+        function startSourceUpdate() {
+            if (!confirm('确认拉取 GitHub 最新源码并重建当前容器吗？')) return;
+            const button = document.getElementById('sourceUpdateBtn');
+            button.disabled = true;
+            showStatus('sourceUpdateResult', 'testing', '正在启动源码更新...');
+            postJson('/api/system/source/update', {})
+                .then(result => {
+                    if (result.error) throw new Error(result.error + (result.hint ? '；' + result.hint : ''));
+                    showStatus('sourceUpdateResult', 'success', result.message || '源码更新已启动，页面将在容器重启后恢复');
+                    setTimeout(checkSourceUpdate, 5000);
+                })
+                .catch(error => {
+                    button.disabled = false;
+                    showStatus('sourceUpdateResult', 'error', error.message);
+                });
         }
 
         // =====================================================================
