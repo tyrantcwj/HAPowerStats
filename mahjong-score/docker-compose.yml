@@ -1,0 +1,25 @@
+services:
+  mahjong-score:
+    build: .
+    container_name: mahjong-score
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      SQLITE_PATH: /app/data/mahjong.db
+      STATIC_DIR: /app/static
+      EXPIRE_HOURS: "24"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
