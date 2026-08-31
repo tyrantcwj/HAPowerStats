@@ -1,0 +1,214 @@
+<view class="wrap" wx:if="{{room}}">
+  <view class="top">
+    <view class="code">{{room.code}}</view>
+    <view class="tag">{{phaseTag}}</view>
+    <view class="sp"></view>
+    <button class="btn btn-ghost btn-sm" bindtap="leaveRoom">退出</button>
+  </view>
+
+  <!-- 身份卡 -->
+  <view wx:if="{{showCard}}" class="idcard" bindtap="toggleReveal">
+    <block wx:if="{{room.me.role === 'spy'}}">
+      <view class="k">你的身份</view>
+      <view class="w spy">你 是 卧 底</view>
+      <view class="hint">你没有词。听别人怎么说，然后装得像一点。</view>
+    </block>
+    <block wx:else>
+      <view class="k">你的词语</view>
+      <view class="w">{{room.me.word}}</view>
+      <view class="hint">你是平民。别说得太直白，卧底在听。</view>
+    </block>
+    <view wx:if="{{reveal}}" class="fade">2 秒后自动隐藏</view>
+    <view wx:if="{{!reveal}}" class="cover" catchtap="toggleReveal">
+      <view class="cover-b">👆 点击查看身份</view>
+      <view class="cover-s">注意身后有没有人</view>
+    </view>
+  </view>
+
+  <!-- 大厅 -->
+  <block wx:if="{{room.phase === 'lobby'}}">
+    <view class="card">
+      <view class="card-h">房间成员<text class="sub">{{room.players.length}} 人</text></view>
+      <view class="plist">
+        <view wx:for="{{room.players}}" wx:key="name" class="pl {{item.alive ? '' : 'dead'}}">
+          <view class="av">{{item.initial}}</view>
+          <view class="nm">{{item.name}}<text wx:if="{{item.isMe}}" class="you"> (你)</text></view>
+          <view wx:if="{{item.isHost}}" class="badge host">房主</view>
+          <view wx:if="{{!item.online}}" class="badge off">离线</view>
+          <view wx:if="{{room.isHost && !item.isMe}}" class="badge" data-name="{{item.name}}" bindtap="kick">踢</view>
+        </view>
+      </view>
+    </view>
+    <view class="card">
+      <view class="card-h">开局设置</view>
+      <block wx:if="{{room.isHost}}">
+        <view class="lbl">卧底人数（最多不超过总人数的一半）</view>
+        <picker range="{{spyOptions}}" value="{{spyIndex}}" bindchange="onSpies">
+          <view class="inp picker">{{spyOptions[spyIndex]}}</view>
+        </picker>
+        <button class="btn btn-mint" loading="{{busy}}" disabled="{{busy || !canStart}}" bindtap="startGame">
+          {{startLabel}}
+        </button>
+      </block>
+      <view wx:else class="empty">等房主开始游戏…（当前 {{room.players.length}} 人，{{room.spyCount}} 名卧底）</view>
+      <view wx:if="{{msg}}" class="msg {{msgType}}">{{msg}}</view>
+    </view>
+    <view class="card">
+      <view class="card-h">把房号发给朋友</view>
+      <view class="room-code">{{room.code}}</view>
+      <view class="empty">他们在首页输入这个房号就能进来</view>
+      <button class="btn btn-ghost" bindtap="shareCode">复制房号</button>
+    </view>
+  </block>
+
+  <!-- 描述阶段 -->
+  <block wx:elif="{{room.phase === 'play'}}">
+    <view class="qbox">
+      <view class="n">第 {{room.round}} 轮 · 现在轮到嘴皮子</view>
+      <view class="q">面对面描述、互相提问 🗣️</view>
+      <view class="qhint">轮流描述自己的词，别说得太直白，也别装得太假。场上还有 {{aliveCount}} 人。</view>
+    </view>
+    <view class="card">
+      <view class="card-h">本轮</view>
+      <button wx:if="{{room.isHost}}" class="btn" loading="{{busy}}" disabled="{{busy}}" bindtap="openVote">聊完了，开始投票</button>
+      <view wx:if="{{room.isHost}}" class="empty">等大家轮流说完再点，点了就进投票</view>
+      <view wx:else class="empty">等房主喊停开投票…</view>
+      <view wx:if="{{msg}}" class="msg {{msgType}}">{{msg}}</view>
+    </view>
+    <include src="/pages/room/guess.wxml" />
+    <view class="card">
+      <view class="card-h">玩家</view>
+      <view class="plist">
+        <view wx:for="{{room.players}}" wx:key="name" class="pl {{item.alive ? '' : 'dead'}}">
+          <view class="av">{{item.initial}}</view>
+          <view class="nm">{{item.name}}<text wx:if="{{item.isMe}}" class="you"> (你)</text></view>
+          <view wx:if="{{item.isHost}}" class="badge host">房主</view>
+          <view wx:if="{{!item.online}}" class="badge off">离线</view>
+          <view wx:if="{{!item.alive}}" class="badge">出局</view>
+          <view wx:if="{{item.role}}" class="badge {{item.role === 'spy' ? 'spy' : ''}}">{{item.role === 'spy' ? '卧底' : '平民'}}</view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 投票 -->
+  <block wx:elif="{{room.phase === 'vote'}}">
+    <view class="qbox">
+      <view class="n">第 {{room.round}} 轮 · 投票中</view>
+      <view class="q">你觉得谁是卧底？🗳️</view>
+      <view class="qhint">投票是匿名的，全员投完才亮票型。</view>
+    </view>
+    <view class="card">
+      <view class="card-h">投票出局<text class="sub">{{votedCount}}/{{aliveCount}} 已投</text></view>
+      <view wx:if="{{!room.me.alive}}" class="empty">出局玩家没有投票权</view>
+      <block wx:else>
+        <view
+          wx:for="{{voteTargets}}"
+          wx:key="name"
+          class="vote {{item.on ? 'on' : ''}}"
+          data-name="{{item.name}}"
+          bindtap="vote"
+        >
+          <view class="av">{{item.initial}}</view>
+          <view class="nm">{{item.name}}</view>
+          <view wx:if="{{item.on}}" class="pick">✓ 已投</view>
+        </view>
+        <view wx:if="{{room.me.vote}}" class="empty">{{voteWaitText}}</view>
+      </block>
+      <view wx:if="{{msg}}" class="msg {{msgType}}">{{msg}}</view>
+    </view>
+    <include src="/pages/room/guess.wxml" />
+  </block>
+
+  <!-- 轮次结果 -->
+  <block wx:elif="{{room.phase === 'result'}}">
+    <view wx:if="{{room.result.tie}}" class="banner">
+      <view class="t">平票，无人出局</view>
+      <view class="s">下一轮继续，再想想</view>
+    </view>
+    <view wx:else class="banner {{room.result.out_role === 'spy' ? 'win' : 'lose'}}">
+      <view class="t">{{room.result.out}} 出局</view>
+      <view class="s">身份是 {{room.result.out_role === 'spy' ? '卧底 🕵️' : '平民 🙂'}}</view>
+    </view>
+    <view class="card">
+      <view class="card-h">本轮票型</view>
+      <view wx:for="{{tallyRows}}" wx:key="name" class="tally">
+        <view class="tally-h"><text class="em">{{item.name}}</text><text class="dim">{{item.count}} 票</text></view>
+        <view class="bar"><view class="bar-i" style="width: {{item.pct}}%;"></view></view>
+        <view class="dim tiny">来自：{{item.from}}</view>
+      </view>
+    </view>
+    <view class="card">
+      <view class="card-h">下一步</view>
+      <button wx:if="{{room.isHost}}" class="btn btn-mint" loading="{{busy}}" disabled="{{busy}}" bindtap="nextRound">{{nextRoundLabel}}</button>
+      <view wx:else class="empty">等房主开始下一轮…</view>
+      <view wx:if="{{msg}}" class="msg {{msgType}}">{{msg}}</view>
+    </view>
+    <view class="card">
+      <view class="card-h">存活玩家</view>
+      <view class="plist">
+        <view wx:for="{{room.players}}" wx:key="name" class="pl {{item.alive ? '' : 'dead'}}">
+          <view class="av">{{item.initial}}</view>
+          <view class="nm">{{item.name}}<text wx:if="{{item.isMe}}" class="you"> (你)</text></view>
+          <view wx:if="{{!item.alive}}" class="badge">出局</view>
+          <view wx:if="{{item.role}}" class="badge {{item.role === 'spy' ? 'spy' : ''}}">{{item.role === 'spy' ? '卧底' : '平民'}}</view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 结束 -->
+  <block wx:elif="{{room.phase === 'over'}}">
+    <view class="banner {{overBannerClass}}">
+      <view class="t">{{overTitle}}</view>
+      <view class="s">{{overSub}}</view>
+    </view>
+    <view wx:if="{{room.guess}}" class="card">
+      <view class="card-h">卧底猜词</view>
+      <view>{{room.guess.by}} 猜的是 {{room.guess.text}} — {{room.guess.correct ? '猜中了' : '没猜中'}}</view>
+    </view>
+    <view wx:if="{{deltaRows.length}}" class="card">
+      <view class="card-h">本局积分<text class="sub">{{room.winner === 'spy' ? '卧底平分平民的分' : '平民各拿回自己那分'}}</text></view>
+      <view wx:for="{{deltaRows}}" wx:key="name" class="dl">
+        <text>{{item.name}}</text>
+        <text class="dim tiny">{{item.role === 'spy' ? '卧底' : '平民'}}</text>
+        <text class="{{item.up ? 'up' : 'zero'}}">{{item.text}}</text>
+      </view>
+      <view wx:if="{{room.me}}" class="empty">你现在共 {{room.me.score}} 分</view>
+    </view>
+    <view wx:elif="{{room.winner === null}}" class="card"><view class="empty">本局中止，不计分</view></view>
+    <view class="card">
+      <view class="card-h">身份揭晓</view>
+      <view class="plist">
+        <view wx:for="{{room.players}}" wx:key="name" class="pl {{item.alive ? '' : 'dead'}}">
+          <view class="av">{{item.initial}}</view>
+          <view class="nm">{{item.name}}<text wx:if="{{item.isMe}}" class="you"> (你)</text></view>
+          <view wx:if="{{item.role}}" class="badge {{item.role === 'spy' ? 'spy' : ''}}">{{item.role === 'spy' ? '卧底' : '平民'}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="card">
+      <view class="card-h">下一步</view>
+      <block wx:if="{{room.isHost}}">
+        <button class="btn btn-mint" loading="{{busy}}" disabled="{{busy}}" bindtap="startGame">再来一局（同一批人）</button>
+        <button class="btn btn-ghost" bindtap="resetRoom">回到房间大厅</button>
+      </block>
+      <view wx:else class="empty">等房主开下一局…</view>
+      <view wx:if="{{msg}}" class="msg {{msgType}}">{{msg}}</view>
+    </view>
+  </block>
+
+  <view class="card">
+    <view class="card-h">动态</view>
+    <view class="log">
+      <view wx:for="{{logs}}" wx:key="text">{{item.text}}</view>
+      <view wx:if="{{!logs.length}}">暂无</view>
+    </view>
+  </view>
+
+  <view wx:if="{{room.isHost && room.phase !== 'lobby' && room.phase !== 'over'}}" class="card">
+    <view class="card-h">房主操作</view>
+    <button class="btn btn-ghost" loading="{{busy}}" disabled="{{busy}}" bindtap="endGame">结束本局（不计分）</button>
+    <view class="empty">用于人跑了、玩不下去的情况。会公开所有身份和词语。</view>
+  </view>
+</view>

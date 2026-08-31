@@ -1,0 +1,17 @@
+.gold { color: #f5c451; font-size: 24rpx; margin-left: 8rpx; }
+.tiny { font-size: 23rpx; }
+.lb {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 22rpx;
+  background: #0f1420;
+  border: 1rpx solid #252c3d;
+  margin-bottom: 12rpx;
+  font-size: 26rpx;
+}
+.lb.me { border-color: #2c4a7a; background: #101a2c; }
+.lb .r { width: 44rpx; color: #8b95ab; font-size: 24rpx; text-align: center; flex: none; }
+.lb .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb .s { font-weight: 800; color: #f5c451; }

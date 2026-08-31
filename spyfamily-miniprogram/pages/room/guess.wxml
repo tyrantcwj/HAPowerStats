@@ -1,0 +1,6 @@
+<view wx:if="{{canGuess}}" class="guess">
+  <view class="t">🎯 猜词（一次机会）</view>
+  <view class="d">猜中你直接赢下这一局；猜错的话，这局立刻结束、平民获胜。想清楚再按。</view>
+  <input class="inp" maxlength="20" placeholder="你觉得他们的词是…" value="{{guess}}" bindinput="onGuess" />
+  <button class="btn" loading="{{busy}}" disabled="{{busy}}" bindtap="submitGuess">就猜这个</button>
+</view>

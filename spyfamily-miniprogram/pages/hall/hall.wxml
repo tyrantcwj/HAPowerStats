@@ -1,0 +1,39 @@
+<view class="wrap">
+  <view class="brand">
+    <view class="brand-title">贱谍过家家</view>
+    <view class="brand-sub">问 答 版 · 谁 是 卧 底</view>
+  </view>
+
+  <view class="card">
+    <view class="card-h">
+      <text>👋 {{user}}</text>
+      <text wx:if="{{hasScore}}" class="gold"> {{myScore}} 分</text>
+      <text class="sub" bindtap="logout">退出登录</text>
+    </view>
+    <button class="btn btn-mint" loading="{{busy}}" disabled="{{busy}}" bindtap="createRoom">创建房间（我当管理员）</button>
+    <view class="lbl">或者，输入 4 位房号加入</view>
+    <input class="inp" type="number" maxlength="4" placeholder="0000" value="{{code}}" bindinput="onCode" />
+    <button class="btn btn-blue" loading="{{busy}}" disabled="{{busy}}" bindtap="joinRoom">加入房间</button>
+    <view wx:if="{{msg}}" class="msg {{msgType}}">{{msg}}</view>
+  </view>
+
+  <view class="card">
+    <view class="card-h">
+      积分榜
+      <text class="sub" bindtap="loadBoard">{{board ? '刷新' : ''}}</text>
+    </view>
+    <block wx:if="{{board}}">
+      <view wx:for="{{board.top}}" wx:key="name" class="lb {{item.name === user ? 'me' : ''}}">
+        <view class="r">{{item.rankLabel}}</view>
+        <view class="n">{{item.name}}</view>
+        <view class="s">{{item.score}}</view>
+      </view>
+      <view wx:if="{{board.myRank > board.top.length}}" class="empty">你排在第 {{board.myRank}} / {{board.total}}</view>
+      <view wx:if="{{!board.top.length}}" class="empty">还没有人得分</view>
+      <view class="empty tiny">每人每局有自己的 1 分：赢了拿走，输了归卧底平分。</view>
+    </block>
+    <button wx:else class="btn btn-ghost" loading="{{busy}}" disabled="{{busy}}" bindtap="loadBoard">看看排名</button>
+  </view>
+
+  <button class="btn btn-ghost" bindtap="openSettings">服务器设置</button>
+</view>
