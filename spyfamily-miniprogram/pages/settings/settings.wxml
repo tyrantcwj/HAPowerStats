@@ -1,0 +1,17 @@
+<view class="wrap">
+  <view class="card">
+    <view class="card-h">后端地址</view>
+    <view class="lbl">小程序会把登录、房间、投票请求发到这里。开发阶段可用 http；正式上线必须换成已备案的 https 域名，并在微信公众平台配 request 合法域名。</view>
+    <input class="inp" value="{{baseUrl}}" bindinput="onInput" placeholder="http://8.159.139.254:8000" />
+    <button class="btn" bindtap="save">保存</button>
+    <button class="btn btn-ghost" bindtap="restore">恢复默认</button>
+    <view wx:if="{{msg}}" class="msg {{msgType}}">{{msg}}</view>
+  </view>
+  <view class="card">
+    <view class="card-h">开发者工具</view>
+    <view class="rules">
+      详情 → 本地设置 → 勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」。
+      否则访问 IP:端口会被拦截。
+    </view>
+  </view>
+</view>

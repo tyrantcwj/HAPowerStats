@@ -1,0 +1,14 @@
+{
+  "libVersion": "3.7.1",
+  "projectname": "贱谍过家家",
+  "setting": {
+    "urlCheck": false,
+    "coverView": true,
+    "lazyloadPlaceholderEnable": false,
+    "skylineRenderEnable": false,
+    "preloadBackgroundData": false,
+    "autoAudits": false,
+    "showShadowRootInInspector": false,
+    "compileHotReLoad": true
+  }
+}
