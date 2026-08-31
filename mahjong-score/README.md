@@ -2,6 +2,8 @@
 
 房间码进房、纯手动记分、分数实时同步。网页端可直接给手机用，后端单容器 Docker，适合 1Panel 部署。接口保持 REST + WebSocket，方便以后接微信小程序。
 
+本目录可单独拷贝成独立仓库；当前放在 HAPowerStats 仓库里只是为了先把网页和 Docker 交付出来。
+
 - 一人创建房间，得到 4 位房间码
 - 其他人填昵称加入，满 4 人后房主开始
 - 每局手动填写四家增减分（合计必须为 0）
@@ -48,8 +50,9 @@ docker compose up -d --build
 1. 把本目录上传到服务器，或在 1Panel 终端里 git clone 后进入 `mahjong-score`
 2. 容器编排里用本目录的 `docker-compose.yml` 部署
 3. 网站 -> 创建网站 -> **反向代理**，目标：`http://127.0.0.1:8080`
-4. 如需 HTTPS，给该网站申请证书即可
-5. WebSocket 必须允许 Upgrade。OpenResty 反代请确认有类似配置：
+4. 打开 WebSocket 支持（1Panel 反代里通常有该开关）
+5. 如需 HTTPS，给该网站申请证书即可
+6. 若未开 WebSocket 开关，请确认 OpenResty 含 Upgrade：
 
 ```nginx
 proxy_http_version 1.1;
